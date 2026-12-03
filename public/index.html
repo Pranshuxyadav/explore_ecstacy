@@ -44,6 +44,7 @@ dt{font-size:12px;color:var(--dim)}dd{margin:0;font:900 28px var(--d);color:var(
 .card h3{flex:1;min-width:0;font:900 18px/1 var(--d);text-transform:uppercase;margin:0;overflow-wrap:anywhere}
 .card>div{text-align:right}.card strong{display:block;font:900 28px/1 var(--d)}.card small{font:10px var(--m);color:var(--dim)}
 .card img{width:44px;height:58px;object-fit:cover;border-radius:6px}
+.card .mid{flex:1;min-width:0;text-align:left}.card .mid h3{flex:none}.card .mid small{display:block;margin-top:6px;line-height:1.5}.card .mid small b{color:var(--ink);font-weight:400}
 .photos{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin-bottom:14px}
 .photos img{height:150px;max-width:none;border-radius:6px;scroll-snap-align:start}
 .gear{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:rgba(255,255,255,.14);margin:0;padding:0;list-style:none}
@@ -134,7 +135,7 @@ footer{font:11px var(--m);color:var(--dim);margin-top:20px}
  <div class="tag">The view</div>
  <h2>Ride in my seat</h2>
  <p>Every close call, wet road and sneaky entry home, shot from the rider's side on an Insta360 X3.</p>
- <dl><div><dt>followers</dt><dd id="fol">620</dd></div><div><dt>posts</dt><dd id="pos">89</dd></div><div><dt>likes on best recent reel</dt><dd>131K</dd></div></dl>
+ <dl><div><dt>total reel views</dt><dd id="tv">&mdash;</dd></div><div><dt>followers</dt><dd id="fol">620</dd></div><div><dt>views on top reel</dt><dd id="tp">&mdash;</dd></div></dl>
  <p><span id="note">Typical reel: about 294 likes (median of 10 shown). Stats as of 3 Dec 2026.</span></p>
 </div></section>
 <section id="reels"><div class="box">
@@ -223,11 +224,23 @@ if(location.protocol.startsWith('http'))fetch('api/reels').then(r=>r.ok?r.json()
  $('.cards').replaceChildren(...d.posts.map((p,i)=>{const a=el('a');a.className='card';a.style.setProperty('--c',cols[i%3]);a.target='_blank';a.rel='noopener';
   a.href=String(p.permalink).startsWith('https://www.instagram.com/')?p.permalink:'https://www.instagram.com/super.ecstacy/';
   if(p.image){const m=el('img');m.src=p.image;m.alt='';m.loading='lazy';m.onerror=()=>m.remove();a.append(m)}
-  const cap=(p.caption||'Reel').split('\n')[0];a.append(el('h3',cap.length>44?cap.slice(0,42)+'…':cap));
-  const w=el('div');w.append(el('strong',p.likes==null?'—':short(p.likes)),el('small','likes · '+p.comments+' comments'));a.append(w);tilt(a);return a}));
- $('#fol').textContent=short(d.followers);$('#pos').textContent=d.mediaCount;
- const top=d.posts[0],t=$('#fol').closest('dl').children[2];t.querySelector('dd').textContent=top.likes==null?'—':short(top.likes);t.querySelector('dt').textContent='likes on top post';
- $('#note').textContent='Live from Instagram.';
+  const cap=(p.caption||'Reel').split('\n')[0];
+  const mid=el('div');mid.className='mid';mid.append(el('h3',cap.length>44?cap.slice(0,42)+'\u2026':cap));
+  const st=el('small');const bits=[];
+  if(p.likes!=null)bits.push([short(p.likes),'likes']);
+  bits.push([short(p.comments),'comments']);
+  if(p.shares!=null)bits.push([short(p.shares),'shares']);
+  if(p.saves!=null)bits.push([short(p.saves),'saves']);
+  bits.forEach(([n,l],k)=>{if(k)st.append(' \u00b7 ');const b=el('b',n);st.append(b,' '+l)});mid.append(st);a.append(mid);
+  const w=el('div');const hasV=p.views!=null;
+  w.append(el('strong',hasV?short(p.views):(p.likes==null?'\u2014':short(p.likes))),el('small',hasV?'views':'likes'));a.append(w);tilt(a);return a}));
+ $('#fol').textContent=short(d.followers);
+ const hv=d.posts.some(p=>p.views!=null);
+ $('#tv').textContent=d.totalViews!=null?short(d.totalViews):'\u2014';
+ const top=d.posts[0],t=$('#tp').closest('div');
+ $('#tp').textContent=hv?short(top.views):(top.likes==null?'\u2014':short(top.likes));
+ t.querySelector('dt').textContent=hv?'views on top reel':'likes on top reel';
+ $('#note').textContent=d.totalViews!=null?'Live from Instagram, added up across '+d.reelCount+' reels.':'Live from Instagram.';
  $('#live').textContent='Live from Instagram · updated '+new Date(d.updated).toLocaleString();
 }).catch(()=>{});
 
