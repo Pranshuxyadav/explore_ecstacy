@@ -1,0 +1,16 @@
+{
+  "name": "super-ecstacy-website",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-01-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "kv_namespaces": [
+    { "binding": "IG_KV", "id": "9dd02e696e2b4a2f8838f727a312c1f3" }
+  ],
+  "vars": {
+    "IG_USER_ID": "17841477735588109"
+  }
+}
