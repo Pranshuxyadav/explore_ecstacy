@@ -86,6 +86,13 @@ footer{font:11px var(--m);color:var(--dim);margin-top:20px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
+<style>
+/* background music (YouTube playlist, shuffled) */
+#ytp,#ytp iframe{position:fixed;left:0;bottom:0;width:200px;height:200px;opacity:0;pointer-events:none;z-index:-1;border:0}
+#np{position:fixed;z-index:3;left:max(16px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 50px);max-width:min(60vw,360px);font:11px var(--m);letter-spacing:.12em;text-transform:uppercase;color:var(--neon);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 8px #000;pointer-events:none}
+#mus[aria-pressed=true]{background:var(--tail);color:#1a0d1f}
+#mus:disabled{opacity:.5;cursor:default}
+</style>
 </head>
 <body>
 
@@ -94,7 +101,9 @@ footer{font:11px var(--m);color:var(--dim);margin-top:20px}
  <div class="tag">Warming up the 648 twin</div>
 </div>
 <canvas id="gl" aria-hidden="true"></canvas>
-<nav><b>super.ecstacy</b><a class="btn" href="#collab">Collab</a></nav>
+<nav><b>super.ecstacy</b><span class="row" style="flex-wrap:nowrap"><button class="btn" id="mus" type="button" aria-pressed="false" disabled>&#9834; Music</button><button class="btn" id="nxt" type="button" aria-label="Next song" hidden>&#9197;</button><a class="btn" href="#collab">Collab</a></span></nav>
+<div id="np" aria-live="polite" hidden></div>
+<div id="ytp"></div>
 <main>
 <section id="home"><div class="box">
  <div class="tag">Princy · Continental GT 650 · POV</div>
@@ -442,6 +451,44 @@ function frame(now){
  beam.visible=pov<.3;sky.position.copy(cam.position);R.render(S,cam);ready=true;requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+})();
+</script>
+<script>
+/* Background music: a shuffled YouTube playlist. Browsers block sound until a tap, so it starts on the Music button. */
+(function(){
+const PLAYLIST_ID='PLQsyviNtfv-IV-McEZSr10svhO1pwxjv1';
+const btn=document.getElementById('mus'),nxt=document.getElementById('nxt'),np=document.getElementById('np'),thr=document.getElementById('thr');
+if(!btn||PLAYLIST_ID.indexOf('PASTE')===0){if(btn)btn.hidden=true;return}
+let pl,ready=false,started=false,wantPlay=false;
+function label(){const d=pl&&pl.getVideoData&&pl.getVideoData();np.textContent=d&&d.title?'\u266A '+d.title:'';np.hidden=!np.textContent}
+function setUI(on){btn.setAttribute('aria-pressed',on);btn.innerHTML=on?'&#9834; Pause':'&#9834; Music';nxt.hidden=!started;if(!on)np.hidden=true;else label()}
+function boot(){
+ pl=new YT.Player('ytp',{width:200,height:200,playerVars:{listType:'playlist',list:PLAYLIST_ID,playsinline:1,controls:0,disablekb:1,rel:0},events:{
+  onReady:()=>{ready=true;btn.disabled=false;pl.setLoop(true)},
+  onStateChange:e=>{
+   if(e.data===YT.PlayerState.PLAYING){
+    if(!started){started=true;pl.setShuffle(true);const n=(pl.getPlaylist()||[]).length;if(n>1)pl.playVideoAt(Math.floor(Math.random()*n));setUI(true);return}
+    setUI(true);
+   }else if(e.data===YT.PlayerState.PAUSED)setUI(false);
+  },
+  onError:()=>{try{pl.nextVideo()}catch(x){}}   /* skip songs that cannot be embedded */
+ }});
+}
+const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';
+window.onYouTubeIframeAPIReady=boot;
+setTimeout(()=>document.head.appendChild(s),1200);
+btn.addEventListener('click',()=>{
+ if(!ready)return;
+ const st=pl.getPlayerState();
+ if(st===YT.PlayerState.PLAYING||st===YT.PlayerState.BUFFERING){pl.pauseVideo();setUI(false)}
+ else{pl.playVideo();setUI(true)}
+});
+nxt.addEventListener('click',()=>{if(ready){pl.nextVideo();setTimeout(label,1200)}});
+/* turn the music down while the throttle is held so the engine can be heard */
+if(thr){const duck=v=>{if(ready)try{pl.setVolume(v)}catch(x){}};
+ thr.addEventListener('pointerdown',()=>duck(30));
+ ['pointerup','pointercancel','lostpointercapture','blur','keyup'].forEach(n=>thr.addEventListener(n,()=>duck(100)))}
+setInterval(()=>{if(ready&&started&&btn.getAttribute('aria-pressed')==='true')label()},4000);
 })();
 </script>
 </body>
