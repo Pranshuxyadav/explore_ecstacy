@@ -1,11 +1,20 @@
 // Cloudflare Pages Function: GET /api/reels
-// Needs: secret IG_TOKEN (Instagram long-lived token) and a KV binding named IG_KV.
-const API = 'https://graph.instagram.com';
+// Instagram API with Unified Login (graph.facebook.com, system-user token).
+// Needs:
+//   secret   IG_TOKEN    - system-user access token (never expires, so no refresh needed)
+//   variable IG_USER_ID  - your Instagram professional account ID
+//   KV binding IG_KV     - used to cache the result for an hour
+const API = 'https://graph.facebook.com/v26.0';
 const HOUR = 3600e3;
 
 const get = async (url) => {
   const r = await fetch(url);
-  if (!r.ok) throw new Error('Instagram returned ' + r.status);
+  if (!r.ok) {
+    // Meta error bodies describe the problem and never echo the token.
+    let why = '';
+    try { why = (await r.json()).error.message; } catch (e) {}
+    throw new Error('Instagram returned ' + r.status + (why ? ': ' + why : ''));
+  }
   return r.json();
 };
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
@@ -14,38 +23,28 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
 });
 
 export async function onRequestGet({ env }) {
-  if (!env.IG_TOKEN || !env.IG_KV) return json({ error: 'not configured' }, 503);
+  if (!env.IG_TOKEN || !env.IG_USER_ID || !env.IG_KV) return json({ error: 'not configured' }, 503);
   const now = Date.now();
-  const seed = env.IG_TOKEN.slice(-12);
   const cache = await env.IG_KV.get('cache', 'json');
   if (cache && now - cache.updated < HOUR) return json(cache);
 
   try {
-    let auth = await env.IG_KV.get('auth', 'json');
-    // A new IG_TOKEN secret replaces whatever is stored.
-    if (!auth || auth.seed !== seed) auth = { token: env.IG_TOKEN, seed, at: now };
-    // Renew weekly. Instagram only renews tokens older than 24 hours.
-    if (now - auth.at > 7 * 24 * HOUR) {
-      try {
-        const fresh = await get(`${API}/refresh_access_token?grant_type=ig_refresh_token&access_token=${auth.token}`);
-        auth = { token: fresh.access_token, seed, at: now };
-      } catch (e) { console.log('token refresh failed', e.message); }
-    }
-    await env.IG_KV.put('auth', JSON.stringify(auth));
-
-    const t = encodeURIComponent(auth.token);
-    const me = await get(`${API}/v26.0/me?fields=user_id,username,followers_count,media_count&access_token=${t}`);
-    const profile = me.data ? me.data[0] : me;
-    const fields = 'caption,media_type,media_url,thumbnail_url,permalink,like_count,comments_count,timestamp';
-    let url = `${API}/v26.0/${profile.user_id}/media?fields=${fields}&limit=50&access_token=${t}`;
+    const t = encodeURIComponent(env.IG_TOKEN);
+    const id = encodeURIComponent(env.IG_USER_ID);
+    const profile = await get(`${API}/${id}?fields=username,followers_count,media_count&access_token=${t}`);
+    const fields = 'caption,media_type,media_product_type,media_url,thumbnail_url,permalink,like_count,comments_count,timestamp';
+    let url = `${API}/${id}/media?fields=${fields}&limit=50&access_token=${t}`;
     const all = [];
     for (let page = 0; url && page < 10; page++) {
       const res = await get(url);
       all.push(...res.data);
       url = res.paging && res.paging.next;
     }
+    // Only real reels; if the account has none, fall back to every post.
+    const reels = all.filter((m) => m.media_product_type === 'REELS');
+    const pool = reels.length ? reels : all;
     const score = (m) => (m.like_count || 0) + (m.comments_count || 0);
-    const posts = all.sort((a, b) => score(b) - score(a)).slice(0, 6).map((m) => ({
+    const posts = pool.sort((a, b) => score(b) - score(a)).slice(0, 6).map((m) => ({
       caption: m.caption || '',
       permalink: m.permalink,
       image: m.thumbnail_url || (m.media_type !== 'VIDEO' ? m.media_url : null),
